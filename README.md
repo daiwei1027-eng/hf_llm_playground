@@ -67,160 +67,62 @@ model = AutoModelForCausalLM.from_pretrained(...)
 Prompt → Tokenizer → Model → Generate → Decode → Text
 ```
 
-## Day 2 — Tokenizer Deep Dive
+# Day 2 — Tokenizer Deep Dive
 
-### 1. `attention_mask` 的作用
+## 学习
 
-在 batch 推理或训练中，不同文本经过 tokenizer 后得到的 token 数量通常不同。为了组成统一形状的 Tensor，需要使用 `PAD token` 将较短序列补齐到相同长度。
+深入理解 Tokenizer 的几个关键概念：
 
-例如：
+- `attention_mask`：区分真实 token 和 padding 位置
+- `PAD / EOS / BOS`：不同模型使用的特殊 token
+- Tokenizer 的切分粒度并不等于“一个汉字”或“一个单词”
+- Vocabulary 负责 `token → token ID`
+- Embedding Table 负责 `token ID → hidden vector`
+- Tokenizer 必须与模型训练时使用的 vocabulary 和 ID 映射保持一致
 
-```text
-Sentence A: [10, 20, 30, 40]
-Sentence B: [50, 60]
-```
-
-Padding 后：
-
-```text
-Sentence A: [10, 20, 30, 40]
-Sentence B: [50, 60, PAD, PAD]
-```
-
-对应的 `attention_mask`：
+Batch 输入中，不同长度序列会先通过 `PAD token` 补齐，再通过：
 
 ```text
-Sentence A: [1, 1, 1, 1]
-Sentence B: [1, 1, 0, 0]
+attention_mask
+
+1 → 有效 token
+0 → padding
 ```
 
-其中：
+告诉模型哪些位置需要参与计算。
 
-- `1`：真实输入 token
-- `0`：padding 位置
-
-因此，`attention_mask` 的核心作用是告诉模型哪些位置属于有效输入，哪些位置只是为了对齐 batch 长度而补进去的 token。
-
-需要注意：
-
-> PAD 本身仍然是一个合法的 token，并且具有自己的 token ID 和 embedding。真正告诉模型忽略 padding 位置的是 `attention_mask`。
-
----
-
-### 2. Special Tokens
-
-本次使用的 Qwen tokenizer：
+Qwen 本次实验中的特殊 Token：
 
 ```text
-pad_token: <|endoftext|>
-pad_token_id: 151643
-
-eos_token: <|im_end|>
-eos_token_id: 151645
-
-bos_token: None
-bos_token_id: None
+PAD: <|endoftext|>
+EOS: <|im_end|>
+BOS: None
 ```
 
-几个常见 special token 的作用：
-
-- `PAD`：补齐不同长度的输入序列
-- `EOS`：表示序列或消息结束
-- `BOS`：部分模型中表示序列开始
-
-不同 LLM 的 special token 设计并不完全相同。
-
-Qwen 没有单独设置传统的 `BOS token`，而是使用：
+Qwen 没有传统 BOS，而是在聊天格式中使用：
 
 ```text
 <|im_start|>
 <|im_end|>
 ```
 
-描述聊天消息的开始和结束。
+标记消息边界。
+
+## Tokenization 实验
+
+Tokenizer 的切分取决于：
+
+```text
+训练语料
++
+Tokenizer 算法
++
+Vocabulary
+```
+
+因此 Token 的颗粒度并不固定。
 
 例如：
-
-```text
-<|im_start|>system
-You are Qwen, created by Alibaba Cloud. You are a helpful assistant.
-<|im_end|>
-<|im_start|>user
-你好
-<|im_end|>
-<|im_start|>assistant
-```
-
-最后的：
-
-```text
-<|im_start|>assistant
-```
-
-来自：
-
-```python
-add_generation_prompt=True
-```
-
-它告诉模型：
-
-> 前面的消息已经结束，现在应该由 assistant 继续生成下一个 token。
-
----
-
-### 3. Tokenizer 的切分不是按照“字”或“单词”固定进行
-
-Tokenizer 并不是简单地：
-
-```text
-中文 → 一个汉字一个 token
-英文 → 一个单词一个 token
-```
-
-真正的切分粒度取决于：
-
-```text
-training corpus
-+
-tokenizer algorithm
-+
-vocabulary
-```
-
-例如：
-
-```text
-人工智能
-```
-
-可能被切成：
-
-```text
-["人工智能"]
-```
-
-也可能：
-
-```text
-["人工", "智能"]
-```
-
-甚至：
-
-```text
-["人", "工", "智", "能"]
-```
-
-高频字符串通常更有机会被合并成较大的 token，而低频或特殊组合则可能被拆得更细。
-
-因此：
-
-> token 的颗粒度并不是固定的。
-
-甚至只是增加一个空格、标点或改变上下文，都可能导致完全不同的 tokenization 结果。
-
-本次实验：
 
 ```text
 "hello"
@@ -232,217 +134,79 @@ vocabulary
 → [23811]
 ```
 
-虽然只是多了一个空格，但已经变成了完全不同的 token ID。
+仅增加一个空格就可能产生完全不同的 Token ID。
 
 中文实验：
 
 ```text
 "你好"
 → 1 token
-→ [108386]
-```
 
-而：
-
-```text
 "你 好"
 → 4 tokens
 ```
 
 说明：
 
-> 一个 Unicode 字符、一个汉字或一个英文单词，都不等于固定的一个 token。
+> 一个字符、汉字或单词都不一定对应一个 Token。
 
----
-
-### 4. Byte-level Token Representation
-
-中文经过 `tokenizer.tokenize()` 后可能出现：
+中文在 `tokenizer.tokenize()` 中出现类似：
 
 ```text
 ['ä½łå¥½']
 ```
 
-这样的字符串。
+并不代表乱码，而是 Byte-level Tokenizer 的内部可打印表示，经过 `decode()` 后仍可恢复原始文本。
 
-这并不表示中文发生了乱码，而是 tokenizer 内部对于 UTF-8 byte sequence 的可打印表示。
+## Vocabulary 与 Embedding
 
-例如：
-
-```python
-ids = tokenizer.encode("你好", add_special_tokens=False)
-
-print(ids)
-print(tokenizer.decode(ids))
-```
-
-结果：
-
-```text
-[108386]
-你好
-```
-
-因此：
-
-```text
-Human-readable text
-        ↓
-byte/subword tokenizer
-        ↓
-internal token representation
-        ↓
-token ID
-```
-
-最后仍然可以通过 `decode()` 正确恢复原始文本。
-
----
-
-### 5. Vocabulary 和 Embedding Table 的关系
-
-整个输入过程可以理解为：
+核心输入链路：
 
 ```text
 Text
- ↓
+↓
 Tokenizer
- ↓
+↓
 Tokens
- ↓
-Vocabulary lookup
- ↓
+↓
+Vocabulary
+↓
 Token IDs
- ↓
-Embedding Table lookup
- ↓
-Hidden-size vectors
- ↓
+↓
+Embedding Table
+↓
+Hidden Vectors
+↓
 Transformer
 ```
 
-其中：
-
-### Vocabulary
-
-Vocabulary 负责建立：
-
-```text
-token string → token ID
-```
-
-例如：
-
-```text
-"hello"
-→ 14990
-```
-
-### Embedding Table
-
-Embedding Table 根据：
-
-```text
-token ID
-```
-
-查询对应的：
-
-```text
-hidden_size-dimensional vector
-```
-
-例如：
-
-```text
-14990
-↓
-embedding_table[14990]
-↓
-[... hidden_size dimensions ...]
-```
-
-因此可以把二者理解为：
+可以理解为：
 
 ```text
 Vocabulary
 = Token 的编号表
 
 Embedding Table
-= 每一个编号对应的向量表
+= 每个编号对应的向量表
 ```
 
-二者必须严格对应。
+因此 Tokenizer 和 Model 必须匹配。
 
----
-
-### 6. 为什么 Tokenizer 和 Model 必须匹配？
-
-Tokenizer 并不是一个可以随意更换的前处理工具。
-
-模型训练过程中使用了固定 tokenizer，因此模型学到的是：
-
-```text
-token ID
-↔
-embedding row
-↔
-token meaning
-```
-
-例如，假设一个模型训练时：
-
-```text
-"hello"
-→ token ID 229
-```
-
-那么：
-
-```text
-embedding_table[229]
-```
-
-在训练过程中就逐渐学到了与 `"hello"` 有关的表示。
-
-但另外一个 tokenizer 可能得到：
-
-```text
-"hello"
-→ token ID 220
-```
-
-对于原来的模型：
-
-```text
-embedding_table[220]
-```
-
-可能对应完全不同的 token。
-
-因此，如果 tokenizer 与 model 不匹配：
+如果换用错误的 Tokenizer：
 
 ```text
 Text
- ↓
-Wrong Tokenizer
- ↓
-Wrong Token IDs
- ↓
-Model reads the wrong embedding rows
- ↓
-Semantic interpretation is corrupted
+↓
+错误的 Token IDs
+↓
+查询错误的 Embedding Row
+↓
+模型语义理解被破坏
 ```
 
-所以：
+## Coding / 实验
 
-> Tokenizer 和 LLM 必须使用训练时对应的一套 vocabulary 和 token-ID mapping。
-
----
-
-### 7. 不同类型文本的 Tokenization 实验
-
-本次测试了：
+测试了不同类型文本：
 
 ```text
 Chinese
@@ -452,114 +216,183 @@ Emoji
 Numbers
 ```
 
-结果：
+发现 Token 数量并不能简单通过字符数或单词数预测。
 
-```text
-Chinese : 11 tokens
-English : 13 tokens
-Code    : 13 tokens
-Emoji   : 8 tokens
-Numbers : 28 tokens
-```
-
-这说明 token 数量并不能简单根据“字符数”或“单词数”预测。
-
-#### Numbers
-
-例如：
+例如数字：
 
 ```text
 123456
+→ ['1', '2', '3', '4', '5', '6']
 ```
 
-被切成：
+说明 Transformer 实际处理的是 Token Embedding，而不是传统程序中的整数或浮点数。
 
-```text
-['1', '2', '3', '4', '5', '6']
-```
+## 今日收获
 
-对应：
-
-```text
-[16, 17, 18, 19, 20, 21]
-```
-
-说明 LLM 接收到的并不是 CPU 中直接表示的整数 `123456`，而是一系列 token embeddings。
-
-因此 Transformer 本质上处理的是：
-
-```text
-token representations
-```
-
-而不是传统程序中的：
-
-```text
-integer / float values
-```
-
----
-
-## Key Takeaways
-
-今天建立的 Tokenizer 完整心智模型：
+建立了完整的 Tokenizer 心智模型：
 
 ```text
 Raw Text
-   ↓
-Tokenizer algorithm
-   ↓
+↓
+Tokenizer
+↓
 Tokens
-   ↓
+↓
 Vocabulary
-   ↓
-Token IDs / input_ids
-   ↓
+↓
+Token IDs
+↓
 Embedding Table
-   ↓
+↓
 Hidden Vectors
-   ↓
+↓
 Transformer
 ```
 
-对于 batch 输入：
+同时理解：
 
 ```text
-Different sequence lengths
-        ↓
-PAD tokens
-        ↓
-Same tensor shape
-        ↓
-attention_mask marks valid positions
+Batch
+→ Padding + attention_mask
+
+Chat LLM
+→ Chat Template + Tokenizer
+
+Tokenizer 和 Model
+→ 必须保持同一套 Token-ID 映射
 ```
 
-对于 Chat LLM：
+核心结论：
+
+> Tokenizer 并不是简单的文本切分工具，而是自然语言与模型内部向量表示之间的重要接口。
+# Day 3 — Chat Template
+
+## 学习
+
+理解 Chat Template 的作用：
+
+- `system`、`user`、`assistant` 不是 Transformer 内部结构，而是模型训练时人为定义的角色
+- Chat Template 负责把结构化 `messages` 转换成模型训练时使用的对话格式
+- `tokenizer.chat_template` 可以查看模型实际使用的模板
+- `apply_chat_template()` 负责按照模板组织消息
+- `add_generation_prompt=True` 会在结尾加入 assistant 开始生成的标记
+
+核心流程：
 
 ```text
 messages
- ↓
-apply_chat_template()
- ↓
-special-token formatted text
- ↓
-tokenizer
- ↓
-input_ids
- ↓
-model.generate()
+↓
+Chat Template
+↓
+格式化后的文本
+↓
+Tokenizer
+↓
+Token IDs
+↓
+Transformer
+↓
+自回归生成
 ```
 
-### Interview Questions
+Qwen 示例：
 
-**Q1: 为什么中文和英文的 token 数通常不同？**
+```text
+<|im_start|>system
+You are Qwen, created by Alibaba Cloud. You are a helpful assistant.
+<|im_end|>
 
-因为 tokenizer 并不是按照汉字或英文单词固定切分，而是根据训练语料、vocabulary 和 tokenizer algorithm 进行 subword / byte-level 切分。常见字符串可能成为一个 token，不常见字符串则可能被进一步拆分，所以不同语言和不同上下文中的 token 数量都会不同。
+<|im_start|>user
+Hello
+<|im_end|>
 
-**Q2: Tokenizer vocabulary 和 embedding table 有什么关系？**
+<|im_start|>assistant
+```
 
-Vocabulary 将 token 映射为唯一的 token ID，而 embedding table 根据该 token ID 查询对应的 `hidden_size` 维向量。Vocabulary 决定编号，Embedding Table 存储每一个编号对应的模型表示。
+其中：
 
-**Q3: 为什么 tokenizer 和 model 必须匹配？**
+```text
+<|im_start|>
+<|im_end|>
+```
 
-因为模型训练时已经建立了固定的 `token ID → embedding → meaning` 对应关系。如果换用其他 tokenizer，相同文字会产生不同 token ID，模型就会查询错误的 embedding row，从而破坏原本学到的语义映射。
+属于 Qwen 自己的对话协议。
+
+不同模型可能使用不同的 Chat Template，因此不能随意把 Qwen、Llama、Mistral 的模板互换，否则可能造成训练格式与推理格式不一致。
+
+## Coding
+
+查看 Qwen 的 Chat Template：
+
+```python
+print(tokenizer.chat_template)
+```
+
+观察最终 Prompt：
+
+```python
+prompt = tokenizer.apply_chat_template(
+    messages,
+    tokenize=False,
+    add_generation_prompt=True
+)
+```
+
+手写简化版 Qwen Chat Template：
+
+```python
+def build_chat_template(messages, add_generation_prompt=True):
+    prompt = ""
+
+    if not messages or messages[0]["role"] != "system":
+        prompt += (
+            "<|im_start|>system\n"
+            "You are Qwen, created by Alibaba Cloud. You are a helpful assistant."
+            "<|im_end|>\n"
+        )
+
+    for message in messages:
+        prompt += f"<|im_start|>{message['role']}\n"
+        prompt += f"{message['content']}<|im_end|>\n"
+
+    if add_generation_prompt:
+        prompt += "<|im_start|>assistant\n"
+
+    return prompt
+```
+
+并比较：
+
+```text
+自己构造的 Prompt
+VS
+apply_chat_template() 生成的 Prompt
+```
+
+调试时使用：
+
+```python
+print(repr(prompt))
+```
+
+可以发现多余换行、空格或字符。
+
+## 今日收获
+
+理解 Chat Template 本质上是模型自己的**聊天序列化协议**。
+
+它不会改变 LLM 自回归“预测下一个 Token”的原理，只是把 `messages` 转换成模型训练时熟悉的输入格式。
+
+最终关系：
+
+```text
+Chat Template
+→ 负责组织聊天格式
+
+Tokenizer
+→ 负责转换 Token IDs
+
+Transformer
+→ 负责自回归预测下一个 Token
+```
+
