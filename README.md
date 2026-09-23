@@ -395,4 +395,132 @@ Tokenizer
 Transformer
 → 负责自回归预测下一个 Token
 ```
+# Day 5 — model.generate()
 
+## 学习
+
+理解 `model.generate()` 的自回归生成流程：
+
+```text
+Prompt
+→ Tokenizer
+→ input_ids
+→ model()
+→ logits
+→ next token
+→ append
+→ repeat
+→ Text
+```
+
+三种 decoding strategy 的核心区别：
+
+| Method | Next Token 选择方式 | Randomness | Repetition | Speed | 特点 |
+|---|---|---:|---:|---:|---|
+| Greedy Decoding | 每一步选择 logits 最大的 token | 无 | 中等偏高 | 较快 | 稳定、确定，但容易模板化 |
+| Sampling | 根据概率分布随机采样 token | 高 | 较低 | 较快 | 多样性高，但结果可能波动 |
+| Beam Search | 同时维护多条候选 sequence，根据累计 score 选择路径 | 无 | 中等 | 最慢 | 搜索范围更大，结果较稳定 |
+
+核心关系：
+
+```text
+logits
+  │
+  ├── Greedy
+  │     → argmax
+  │
+  ├── Sampling
+  │     → probability distribution
+  │     → random sample
+  │
+  └── Beam Search
+        → multiple candidate sequences
+        → sequence score
+```
+
+Greedy：
+
+\[
+x_{t+1}=\arg\max_i z_i
+\]
+
+由于 Softmax 不改变 logits 的大小顺序：
+
+\[
+\arg\max(\text{softmax}(z))
+=
+\arg\max(z)
+\]
+
+因此 Greedy 不需要显式执行 Softmax。
+
+Sampling：
+
+\[
+x_{t+1}\sim P(x|x_{\le t})
+\]
+
+相同 Prompt 多次运行可能产生不同输出，前面 token 的随机变化还会进一步影响后续生成路径。
+
+Beam Search 使用 `num_beams > 1` 同时维护多条候选路径，因此计算量更高，通常生成速度最慢。
+
+## Coding
+
+分别完成：
+
+```python
+# Greedy
+model.generate(
+    **inputs,
+    max_new_tokens=50,
+    do_sample=False
+)
+```
+
+```python
+# Sampling
+model.generate(
+    **inputs,
+    max_new_tokens=50,
+    do_sample=True,
+    temperature=0.8
+)
+```
+
+```python
+# Beam Search
+model.generate(
+    **inputs,
+    max_new_tokens=50,
+    do_sample=False,
+    num_beams=7
+)
+```
+
+实验结果：
+
+| Method | Input | Output 特征 | Time | Repetition | Randomness |
+|---|---|---|---:|---|---|
+| Greedy | `Large language models are` | 百科式、稳定、偏模板化 | 19.67 s | 中等偏高 | 无 |
+| Sampling | Same Prompt | 三次结果明显不同，语义方向变化较大 | 13.10 s | 较低 | 高 |
+| Beam Search | Same Prompt | 稳定、偏高概率路径，搜索范围更大 | 29.26 s | 中等 | 无 |
+
+最终理解：
+
+```text
+model()
+→ 单次 forward
+→ 输出 logits
+
+model.generate()
+→ autoregressive decoding loop
+→ 根据 decoding strategy 选择 next token
+→ append
+→ repeat
+```
+
+Greedy、Sampling 和 Beam Search 并没有改变模型本身，真正改变的是：
+
+```text
+logits → next token 的选择策略
+```
