@@ -524,3 +524,73 @@ Greedy、Sampling 和 Beam Search 并没有改变模型本身，真正改变的�
 ```text
 logits → next token 的选择策略
 ```
+## Week 1 — From My Transformer Implementation to Hugging Face Transformers
+
+本周主要完成了从手写 Transformer / Generation 逻辑到 Hugging Face Transformers 工业实现的映射。
+
+### 学习与实验
+
+- 使用 `AutoTokenizer`、`AutoModelForCausalLM` 完成基础推理流程
+- 理解 `model()` 与 `model.generate()` 的区别
+- 分析 `outputs.logits`，理解：
+  - `[batch, seq_len, vocab_size]`
+  - `logits[:, -1, :]` 用于 next-token prediction
+- 手写 Greedy Decoding，并验证：
+  - `argmax(logits)` 可以直接选择下一 token
+  - `generate(do_sample=False)` 与手写 greedy 结果一致
+- 手写无 KV Cache 的 autoregressive generation
+- 分析 Hugging Face `DynamicCache`
+  - 每层分别保存 K/V
+  - `past_key_values` 对应手写的 KV Cache
+- 手写带 KV Cache 的增量生成：
+  - 第一次输入完整 Prompt
+  - 后续每一步只输入 1 个新 token
+- 理解 RoPE 与 KV Cache 在增量 decoding 中的配合
+- 手写 Sampling Pipeline：
+  - Temperature
+  - Top-K
+  - Top-P
+  - Softmax
+  - `torch.multinomial`
+- 将 Sampling 与 KV Cache 结合，实现完整的 sampling generation loop
+- 阅读 `GenerationMixin.generate()`、`prepare_inputs_for_generation()`，理解 Hugging Face 对 generation 流程的工程化封装
+
+### 核心对应关系
+
+```text
+My Implementation              Hugging Face
+
+Transformer Forward        →   model()
+LM Head                    →   lm_head
+Next-token logits          →   outputs.logits[:, -1, :]
+Greedy                     →   argmax
+Sampling                   →   multinomial
+Temperature / Top-K / P    →   Logits Processing
+K_cache / V_cache          →   DynamicCache
+Generation Loop            →   model.generate()
+Next-step Input Prepare    →   prepare_inputs_for_generation()
+EOS / max tokens           →   Stopping Criteria
+Generation Parameters      →   GenerationConfig
+```
+
+### 本周总结
+
+本周最大的收获是：
+
+> `model.generate()` 不再是一个黑盒。
+
+现在已经能够从底层角度解释 Hugging Face 的 autoregressive generation：
+
+```text
+Prompt
+→ Tokenizer
+→ Model Forward
+→ Logits
+→ Temperature / Top-K / Top-P
+→ Greedy / Sampling
+→ KV Cache
+→ Next Token
+→ Repeat
+```
+
+也完成了从“自己实现 Transformer 核心机制”到“理解工业级 Transformers 框架”的第一步。
