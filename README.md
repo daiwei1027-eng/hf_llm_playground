@@ -808,3 +808,57 @@ LoRA → 减少需要训练的参数量
 Quantization → 减少 Base Model 显存占用
 QLoRA → 同时实现低显存 + 参数高效微调
 ```
+## Day 11 — Dataset Processing
+
+### 学习
+
+使用 Hugging Face `datasets` 完成 SFT 数据预处理：
+
+- `load_dataset()`：加载数据集
+- `Dataset.map()`：批量转换样本格式
+- `train_test_split()`：划分训练集和测试集
+- `apply_chat_template()`：生成模型需要的训练文本
+
+将 Alpaca 数据：
+
+```text
+instruction / input / output
+```
+
+转换为：
+
+```text
+system / user / assistant
+```
+
+再通过 Qwen Chat Template：
+
+```text
+messages
+→ apply_chat_template()
+→ formatted_text
+```
+
+训练阶段使用：
+
+```python
+add_generation_prompt=False
+```
+
+因为 assistant 的完整回答已经存在于训练样本中。
+
+最终数据流程：
+
+```text
+Instruction Dataset
+→ messages
+→ Chat Template
+→ formatted_text
+→ train / test
+```
+
+重点理解：
+
+`messages` 是统一的对话语义格式，而 `apply_chat_template()` 负责将其转换成不同模型各自的输入协议。
+
+Day 11 完成了从原始 instruction dataset 到 SFT 训练文本的完整数据处理流程。
