@@ -594,3 +594,64 @@ Prompt
 ```
 
 也完成了从“自己实现 Transformer 核心机制”到“理解工业级 Transformers 框架”的第一步。
+
+## Day 8 — LoRA Basics
+
+今天学习并手写实现了 LoRA（Low-Rank Adaptation）。
+
+核心思想：
+
+```text
+W' = W + ΔW
+
+ΔW = B @ A
+```
+
+LoRA 冻结原始权重 `W`，只训练两个低秩矩阵 `A` 和 `B`。
+
+例如：
+
+```text
+W shape = [4096, 4096]
+r = 8
+```
+
+LoRA 可训练参数量：
+
+```text
+4096 × 8 + 8 × 4096 = 65536
+```
+
+实际验证结果：
+
+```text
+Trainable params: 65536
+Trainable ratio: 0.389%
+```
+
+结构：
+
+```text
+x
+├── Linear(W) ─────────────→ base_output
+│
+└── Dropout → A → B ───────→ lora_output
+```
+
+最终输出：
+
+```text
+output = W(x) + (alpha / r) * B(A(x))
+```
+
+重点理解：
+
+- `r`：低秩空间维度
+- `alpha`：LoRA 分支的缩放系数
+- `dropout`：LoRA 分支的正则化
+- `target_modules`：决定在哪些 Linear 层插入 LoRA
+- 原始权重 `W` 被冻结，只训练 `A` 和 `B`
+- `B` 初始化为 0，使 LoRA 刚插入时不会改变原模型输出
+- `nn.Linear(in_features, out_features)` 的权重 shape 为 `[out_features, in_features]`
+
+完成了 `LoRALinear` 的 PyTorch 手写实现，并验证了输出 shape、可训练参数量和初始化行为。
