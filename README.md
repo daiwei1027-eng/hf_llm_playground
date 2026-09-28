@@ -655,3 +655,156 @@ output = W(x) + (alpha / r) * B(A(x))
 - `nn.Linear(in_features, out_features)` 的权重 shape 为 `[out_features, in_features]`
 
 完成了 `LoRALinear` 的 PyTorch 手写实现，并验证了输出 shape、可训练参数量和初始化行为。
+# Day 9 — PEFT
+
+## 学习
+
+使用 PEFT 对 `Qwen/Qwen2.5-0.5B-Instruct` 注入 LoRA：
+
+- `LoraConfig`：配置 `r`、`lora_alpha`、`target_modules`、`dropout`
+- `get_peft_model()`：自动将 LoRA 注入目标 Linear
+- `print_trainable_parameters()`：统计可训练参数量
+
+本次仅对：
+
+```text
+q_proj
+v_proj
+```
+
+加入 LoRA。
+
+## Rank 实验
+
+| r | Trainable Parameters | Total Parameters | Trainable % |
+|---:|---:|---:|---:|
+| 4 | 270,336 | 494,303,104 | 0.0547% |
+| 8 | 540,672 | 494,573,440 | 0.1093% |
+| 16 | 1,081,344 | 495,114,112 | 0.2184% |
+
+可以看到：
+
+```text
+r = 4 → 8 → 16
+Trainable Params ≈ 1 → 2 → 4
+```
+
+因为单个 LoRA Linear 的参数量为：
+
+```text
+N_LoRA = r × (d_in + d_out)
+```
+
+所以当模型结构和 `target_modules` 不变时，可训练参数量与 `r` 近似线性增长。
+
+## 参数检查
+
+`r=8` 时：
+
+```text
+q_proj:
+lora_A [8, 896]
+lora_B [896, 8]
+
+v_proj:
+lora_A [8, 896]
+lora_B [128, 8]
+```
+
+每层 LoRA 参数：
+
+```text
+q_proj = 8×896 + 896×8 = 14,336
+v_proj = 8×896 + 128×8 = 8,192
+```
+
+模型共有 24 层：
+
+```text
+(14,336 + 8,192) × 24
+= 540,672
+```
+
+与 PEFT 输出完全一致。
+
+## 总结
+
+PEFT 本质上是对手写 LoRA 的工程化封装：
+
+```text
+手写 LoRA
+→ 自己创建 A / B
+→ 自己冻结原权重
+
+PEFT
+→ LoraConfig
+→ get_peft_model()
+→ 自动完成 LoRA 注入与参数冻结
+```
+
+LoRA 不会把模型变小，而是冻结 Base Model，只训练少量低秩参数，从而显著降低微调成本。
+## Day 10 — Quantization & QLoRA
+
+### 学习内容
+
+了解常见数值精度：
+
+- `FP32`：1 sign + 8 exponent + 23 mantissa，精度高但显存占用大
+- `FP16`：显存占用减半，但数值范围较小
+- `BF16`：保留 8-bit exponent，数值范围接近 FP32，更适合大模型训练
+- `INT8 / INT4`：通过量化进一步降低模型权重显存占用
+
+### BitsAndBytesConfig
+
+使用 `BitsAndBytesConfig` 将预训练模型以 4-bit 方式加载：
+
+```python
+bnb_config = BitsAndBytesConfig(
+    load_in_4bit=True,
+    bnb_4bit_quant_type="nf4",
+    bnb_4bit_compute_dtype=torch.bfloat16,
+    bnb_4bit_use_double_quant=True,
+)
+```
+
+重点理解：
+
+- `NF4`：适合神经网络预训练权重分布的 4-bit 量化格式
+- `compute_dtype`：4-bit 主要用于权重存储，实际计算可使用 BF16
+- `double_quant`：进一步量化部分量化参数，降低显存占用
+
+### QLoRA
+
+QLoRA 可以理解为：
+
+```text
+4-bit Quantized Base Model
+            +
+       LoRA Adapter
+            =
+          QLoRA
+```
+
+Base Model 权重被冻结，只训练额外添加的 LoRA 低秩矩阵。
+
+本次实验：
+
+```text
+trainable params: 540,672
+all params: 494,573,440
+trainable%: 0.1093%
+```
+
+说明只有约 `0.1%` 的参数参与训练。
+
+### 核心理解
+
+模型已经 4-bit 量化仍然可以训练，是因为 QLoRA 并不会更新 4-bit Base Model 权重，而是训练浮点形式的 LoRA Adapter。
+
+因此：
+
+```text
+LoRA → 减少需要训练的参数量
+Quantization → 减少 Base Model 显存占用
+QLoRA → 同时实现低显存 + 参数高效微调
+```
