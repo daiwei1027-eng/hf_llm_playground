@@ -1,0 +1,149 @@
+[
+  {
+    "id": 1,
+    "category": "factual_qa",
+    "instruction": "What gas do plants primarily absorb from the atmosphere during photosynthesis?",
+    "input": "",
+    "reference_answer": "Carbon dioxide."
+  },
+  {
+    "id": 2,
+    "category": "factual_qa",
+    "instruction": "What is the primary function of RAM in a computer?",
+    "input": "",
+    "reference_answer": "RAM temporarily stores data and instructions that the computer is actively using."
+  },
+  {
+    "id": 3,
+    "category": "factual_qa",
+    "instruction": "What is the capital city of Canada?",
+    "input": "",
+    "reference_answer": "Ottawa."
+  },
+
+  {
+    "id": 4,
+    "category": "classification",
+    "instruction": "Classify the following statement as either factual or opinion-based.",
+    "input": "Summer is the best season of the year.",
+    "reference_answer": "Opinion-based"
+  },
+  {
+    "id": 5,
+    "category": "classification",
+    "instruction": "Classify the following sentence as either formal or informal.",
+    "input": "Could you please provide me with the requested documents?",
+    "reference_answer": "Formal"
+  },
+
+  {
+    "id": 6,
+    "category": "rewrite",
+    "instruction": "Rewrite the following sentence in a more formal way.",
+    "input": "We need to fix this problem as soon as we can.",
+    "reference_answer": ""
+  },
+  {
+    "id": 7,
+    "category": "rewrite",
+    "instruction": "Rewrite the following sentence in a more concise way.",
+    "input": "Due to the fact that the weather was extremely bad, the event was cancelled.",
+    "reference_answer": ""
+  },
+  {
+    "id": 8,
+    "category": "grammar",
+    "instruction": "Rewrite the following sentence using correct grammar.",
+    "input": "He don't know where the documents is.",
+    "reference_answer": "He doesn't know where the documents are."
+  },
+
+  {
+    "id": 9,
+    "category": "summarization",
+    "instruction": "Summarize the following paragraph in one sentence.",
+    "input": "Electric vehicles produce no exhaust emissions while driving and can reduce dependence on fossil fuels. However, their environmental impact also depends on how the electricity used to charge them is generated.",
+    "reference_answer": ""
+  },
+  {
+    "id": 10,
+    "category": "main_idea",
+    "instruction": "Identify the main idea of the following paragraph.",
+    "input": "Remote work allows employees to work from different locations and can reduce commuting time. It also gives companies access to workers from a wider geographical area, although effective communication and collaboration tools become increasingly important.",
+    "reference_answer": ""
+  },
+
+  {
+    "id": 11,
+    "category": "math",
+    "instruction": "Calculate the product of 23 and 7.",
+    "input": "",
+    "reference_answer": "161"
+  },
+  {
+    "id": 12,
+    "category": "math",
+    "instruction": "Simplify the following fraction.",
+    "input": "18/24",
+    "reference_answer": "3/4"
+  },
+  {
+    "id": 13,
+    "category": "reasoning",
+    "instruction": "A box contains 8 apples. If there are 5 boxes, how many apples are there in total?",
+    "input": "",
+    "reference_answer": "40"
+  },
+
+  {
+    "id": 14,
+    "category": "coding",
+    "instruction": "Write a Python function that returns the number of even values in a list of integers.",
+    "input": "",
+    "reference_answer": ""
+  },
+  {
+    "id": 15,
+    "category": "coding",
+    "instruction": "Write a Python function that returns the largest value in a list without using the built-in max() function.",
+    "input": "",
+    "reference_answer": ""
+  },
+
+  {
+    "id": 16,
+    "category": "generation",
+    "instruction": "Generate a short slogan for a company that produces affordable solar panels.",
+    "input": "",
+    "reference_answer": ""
+  },
+  {
+    "id": 17,
+    "category": "generation",
+    "instruction": "Generate a list of five practical habits that can improve study efficiency.",
+    "input": "",
+    "reference_answer": ""
+  },
+
+  {
+    "id": 18,
+    "category": "constraint_following",
+    "instruction": "Explain what cloud computing is in no more than two sentences.",
+    "input": "",
+    "reference_answer": ""
+  },
+  {
+    "id": 19,
+    "category": "creative",
+    "instruction": "Create a metaphor that describes curiosity.",
+    "input": "",
+    "reference_answer": ""
+  },
+  {
+    "id": 20,
+    "category": "dialogue",
+    "instruction": "Write exactly two lines of dialogue between a student and a librarian who is helping the student find a book.",
+    "input": "",
+    "reference_answer": ""
+  }
+]

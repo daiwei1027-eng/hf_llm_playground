@@ -969,3 +969,111 @@ Prompt 提供条件上下文，Response 提供监督信号。
 重点理解：
 
 `BitsAndBytesConfig` 控制量化，`LoraConfig` 控制可训练参数，`SFTConfig` 控制训练过程。
+# Day 14 — Fine-tuning Evaluation
+
+## 学习
+
+完成 LoRA 微调模型与 Base Model 的对比评估。
+
+建立独立测试集：
+
+- `fine_tune_train_v1.json`：训练集
+- `fine_tune_val_v1.json`：验证集
+- `fine_tune_eval_Q1_v1.json`：20 条未参与训练的测试题
+
+统一使用相同的：
+
+- Chat Template
+- Tokenizer
+- `GenerationConfig`
+- Evaluation Prompt
+
+确保对比实验中主要变量只有：
+
+```text
+Base Model
+VS
+Base Model + LoRA Adapter
+```
+
+## Evaluation Pipeline
+
+```text
+Eval Questions
+      ↓
+Chat Template
+      ↓
+Tokenizer
+      ↓
+Same GenerationConfig
+      ↓
+Base Model ────────┐
+                   ├── Compare
+Fine-tuned Model ──┘
+```
+
+测试覆盖：
+
+- Factual QA
+- Classification
+- Rewrite
+- Grammar
+- Summarization
+- Math / Reasoning
+- Coding
+- Generation
+- Constraint Following
+- Creative Writing
+
+## 实验结果
+
+20 个测试问题中：
+
+```text
+Fine-tuned Win : 10
+Base Win       : 4
+Tie            : 6
+```
+
+排除 Tie 后，Fine-tuned Model 在有明显胜负的问题中约取得：
+
+```text
+10 / 14 ≈ 71.4%
+```
+
+主要观察：
+
+**Fine-tuned Model**
+
+- 回答更加简洁直接
+- Classification / QA / Math 表现较稳定
+- 减少部分无关扩展和 hallucination
+- 更接近 instruction → response 的训练数据风格
+
+同时也发现部分 regression：
+
+- 开放生成能力可能下降
+- 个别列表任务出现重复
+- 严格格式约束不一定得到改善
+
+## 核心理解
+
+```text
+Training Loss ↓
+≠
+Model Quality 一定 ↑
+```
+
+Fine-tuning 本质上并不是简单让模型“变聪明”，而是在改变模型的行为分布。
+
+因此完整微调流程应该包含：
+
+```text
+Training
+→ Validation
+→ Held-out Evaluation
+→ Base vs Fine-tuned
+→ Improvement / Regression Analysis
+```
+
+评估本身也是模型开发流程的重要组成部分。
