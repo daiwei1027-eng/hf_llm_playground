@@ -934,3 +934,38 @@ P(Response | Instruction)
 ```
 
 Prompt 提供条件上下文，Response 提供监督信号。
+# Day 13 — QLoRA Fine-tuning
+
+## 学习
+
+完成第一次完整 QLoRA 微调流程：
+
+- 模型：`Qwen2.5-0.5B-Instruct`
+- 数据：Alpaca 1000 条，900 train / 100 eval
+- 量化：4-bit NF4 + Double Quantization
+- LoRA：`r=8`，`alpha=16`，target=`q_proj,v_proj`
+- 可训练参数：540,672，占 0.1093%
+
+训练配置：
+
+- Epoch：2
+- Batch Size：2
+- Gradient Accumulation：4
+- Effective Batch Size：8
+- Learning Rate：`2e-4`
+- Scheduler：Cosine
+- Precision：BF16
+
+结果：
+
+- Global Step：226
+- Peak GPU Memory：1.61 GB
+- Training Time：约 200 s
+- Train Loss：约 2.7 → 1.4
+- Eval Loss：约 1.426 → 1.419
+
+使用 `SFTTrainer` 自动完成训练循环、日志、评估和 TensorBoard 记录，并最终保存 LoRA Adapter。
+
+重点理解：
+
+`BitsAndBytesConfig` 控制量化，`LoraConfig` 控制可训练参数，`SFTConfig` 控制训练过程。
