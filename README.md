@@ -1077,3 +1077,96 @@ Training
 ```
 
 评估本身也是模型开发流程的重要组成部分。
+# Day 15 — Embedding & Semantic Search
+
+## 学习
+
+理解 Embedding Model、Sentence Embedding 与 Cosine Similarity，并手写完成一个最小版 Semantic Search。
+
+重点理解：
+
+- Sentence Embedding：将变长文本映射为固定维度向量
+- Cosine Similarity：衡量两个向量方向的相似程度
+- L2 Normalization 后，Cosine Similarity 等价于 Dot Product
+- Semantic Similarity 不等于真正的 relevance
+- Document / Chunk 的表达质量会直接影响 retrieval ranking
+- 修改文本后必须重新计算 embedding，避免 stale embedding
+
+## 实现
+
+完成：
+
+```text
+Text Corpus
+↓
+Embedding Model
+↓
+Document Embeddings
+
+Query
+↓
+Query Embedding
+↓
+Cosine Similarity
+↓
+Top K
+```
+
+从手写单向量计算逐步升级到矩阵计算：
+
+```text
+Vector · Vector
+→ scalar
+
+[N, hidden_dim] @ [hidden_dim]
+→ [N]
+
+[B, hidden_dim] @ [hidden_dim, N]
+→ [B, N]
+```
+
+并使用：
+
+```python
+torch.topk()
+```
+
+完成 Batch Semantic Retrieval。
+
+## 实验
+
+通过修改 KV Cache、LoRA、RoPE 文本描述发现：
+
+```text
+chunk wording
+↓
+embedding representation
+↓
+cosine similarity
+↓
+retrieval ranking
+```
+
+高质量、上下文完整的文本更容易被正确检索。
+
+同时使用 100,000 个随机 384 维向量测试 brute-force search，在 GPU 上完成 Exact Top-K 检索。
+
+## 理解
+
+当前实现属于：
+
+```text
+Exact / Brute-force Vector Search
+```
+
+随着数据规模增大，需要进一步使用：
+
+```text
+ANN
+↓
+FAISS
+↓
+Vector DB
+```
+
+它们主要解决大规模向量搜索的效率、索引、存储、过滤和工程化问题，而不会改变 Embedding + Similarity + Top K 的核心思想。
