@@ -862,3 +862,75 @@ Instruction Dataset
 `messages` 是统一的对话语义格式，而 `apply_chat_template()` 负责将其转换成不同模型各自的输入协议。
 
 Day 11 完成了从原始 instruction dataset 到 SFT 训练文本的完整数据处理流程。
+# Day 12 — SFT
+
+## 学习
+
+今天学习了 Supervised Fine-Tuning（SFT）的核心机制，并手动验证了 instruction-response 数据中的 label masking。
+
+重点理解：
+
+- SFT 本质仍然是 Causal Language Modeling
+- 模型通过前文预测下一个 token
+- `labels = input_ids.clone()` 后，可使用 `-100` 屏蔽不需要参与 loss 的 token
+- Prompt token 虽然不参与 loss，但仍然会进入 Transformer，并参与 attention
+- Assistant response token 才作为主要监督信号参与 Cross Entropy Loss
+- Causal LM 内部会进行 shift，例如：
+  - 前文上下文 → 预测第一个 response token
+  - 前文 + 第一个 response token → 预测第二个 response token
+- `attention_mask` 与 label masking 作用不同：
+  - `attention_mask` 控制 padding / attention
+  - `labels == -100` 控制哪些位置参与 loss
+- `<|im_end|>` 通常可以参与 loss，使模型学习何时结束回答
+
+## 实验
+
+使用 Qwen2.5 Chat Template 构造：
+
+```text
+System
+↓
+User
+↓
+Assistant
+```
+
+并手动找到 assistant response 的起始位置：
+
+```text
+assistant    → -100
+\n           → -100
+KV           → 82707
+cache        → 6500
+stores       → 10533
+...
+<|im_end|>   → 151645
+```
+
+因此训练目标可以理解为：
+
+```text
+Prompt
+↓
+Transformer
+↓
+预测 Assistant Response
+↓
+只对 Response Token 计算 Loss
+```
+
+核心公式：
+
+```text
+Loss = - Σ log P(response_t | prompt, response_<t)
+```
+
+## 今日总结
+
+SFT 并不是新的语言模型训练目标，而是在 Causal LM 的基础上，通过 instruction-response 数据和 label masking，让模型主要学习：
+
+```text
+P(Response | Instruction)
+```
+
+Prompt 提供条件上下文，Response 提供监督信号。
