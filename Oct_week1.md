@@ -1156,3 +1156,4 @@ Batch 支持
 > `model.generate()` 已经不再是黑盒。
 
 现在我不仅知道如何调用它，也能够解释它内部为什么能够完成 Greedy Decoding、Sampling、KV Cache 增量推理以及完整的 Autoregressive Generation。
+

@@ -1170,3 +1170,30 @@ Vector DB
 ```
 
 它们主要解决大规模向量搜索的效率、索引、存储、过滤和工程化问题，而不会改变 Embedding + Similarity + Top K 的核心思想。
+# Day 16 — Chunking
+
+## 学习
+
+理解 RAG 中 Chunking 的作用：将长文档切分为适合 Embedding 和 Retrieval 的语义单元。
+
+重点理解：
+
+- `Fixed-size Chunking`：按固定长度切分，简单但容易破坏语义
+- `Token-aware Chunking`：按 Token 数切分，可以控制模型输入长度
+- `Recursive Chunking`：优先按照段落、句子等自然边界切分
+- `overlap`：让相邻 Chunk 保留部分重复上下文，减少边界信息丢失
+- `metadata`：保存 `chunk_id`、`source`、`chunk_size`、`token_count` 等信息，方便 Retrieval、Citation 和 Debug
+- Token-aware Chunking 应与实际 Embedding Model 的 Tokenizer 和 `max_seq_length` 对齐
+
+实验比较 `64 / 128 / 192 / 240` 不同 Chunk Size，并使用 Embedding + Cosine Similarity 观察 Retrieval 结果。
+
+实验发现：
+
+- Chunk 太小：语义更聚焦，Similarity 较高，但容易出现 Context Fragmentation
+- Chunk 太大：上下文更完整，但会引入更多 Noise，产生 Semantic Dilution
+- 不同 Query 需要的信息跨度不同，因此最佳 `chunk_size` 并不是固定值
+- Cosine Similarity 高不代表最终 Context 一定最好，还需要考虑语义完整性和噪声
+
+最终理解：
+
+`Chunking → Embedding → Retrieval` 是连续的数据处理链路，Chunking 本质上是在决定“什么粒度的信息对应一个 Embedding Vector”。
