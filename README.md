@@ -1197,3 +1197,156 @@ Vector DB
 最终理解：
 
 `Chunking → Embedding → Retrieval` 是连续的数据处理链路，Chunking 本质上是在决定“什么粒度的信息对应一个 Embedding Vector”。
+# Day 17 — FAISS Retriever
+
+## 学习
+
+今天将 Day15 的 brute-force exact search 升级为 FAISS Retriever，并完成索引持久化。
+
+核心流程：
+
+```text
+TinyStories
+↓
+Fixed-size Chunking
+↓
+SentenceTransformer Embedding
+↓
+FAISS IndexFlatIP
+↓
+Top-K Retrieval
+↓
+Save / Load
+```
+
+使用 TinyStories 构建约 100 万 token 的真实语料，采用：
+
+- `chunk_size = 128`
+- `overlap = 32`
+
+最终得到：
+
+```text
+10417 chunks
+```
+
+使用 SentenceTransformer 生成：
+
+```text
+torch.Size([10417, 384])
+```
+
+的文档向量，并进行 L2 normalization。
+
+重点理解：
+
+- `IndexFlatIP` 使用 Inner Product 进行精确检索
+- 当 embedding 已做 L2 normalization 时：
+
+```text
+Inner Product = Cosine Similarity
+```
+
+- `IndexFlatIP` 本质仍然是 Exact Search，并不是近似搜索
+- FAISS 的核心接口：
+
+```python
+index.add(vectors)
+scores, indices = index.search(query, k)
+```
+
+## FAISS vs Brute-force
+
+使用相同 query 对比 PyTorch brute-force 与 FAISS：
+
+```text
+FAISS Top-K:
+[2732, 0, 8982, 896, 5606]
+
+PyTorch Top-K:
+[2732, 0, 8982, 896, 5606]
+```
+
+两种方法的 scores 和 indices 完全一致。
+
+性能测试：
+
+| Method | Avg Latency | Median Latency |
+|---|---:|---:|
+| FAISS IndexFlatIP | 0.635 ms | 0.449 ms |
+| PyTorch Brute-force | 0.161 ms | 0.148 ms |
+
+在约 10k vectors 的小规模 Exact Search 中，PyTorch 矩阵乘法反而更快。
+
+因此：
+
+```text
+FAISS ≠ 一定更快
+```
+
+FAISS 当前更重要的价值是提供标准化的 Vector Index 接口，并方便后续升级到 IVF、HNSW、PQ 等索引结构。
+
+## Persistence
+
+使用：
+
+```python
+faiss.write_index()
+faiss.read_index()
+```
+
+完成 FAISS index 的保存和加载。
+
+同时保存：
+
+```text
+tinystories.faiss
+tinystories_chunks.json
+```
+
+分别保存：
+
+```text
+Vector Index
+Document Store
+```
+
+重新加载后验证：
+
+```text
+Loaded chunks: 10417
+Same indices: True
+Same scores: True
+```
+
+说明 Retriever 可以在程序重启后恢复，不需要重新计算全部 embedding。
+
+最终理解：
+
+```text
+Retriever
+=
+Vector Index
++
+Document Store
++
+ID Mapping
+```
+
+FAISS 负责：
+
+```text
+Query Vector
+↓
+Top-K IDs
+```
+
+Document Store 负责：
+
+```text
+Top-K IDs
+↓
+Original Chunks
+```
+
+Day17 完成了从 Day15 手写 Exact Search 到可持久化 FAISS Retriever 的升级。
